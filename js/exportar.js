@@ -209,6 +209,14 @@ function membrete(titulo) {
     <h2 class="doc-titulo">${escHtml(titulo)}</h2>`;
 }
 
+// La obra tal como figura en el membrete (Datos generales). El nombre de la
+// pantalla Obras es interno y no se imprime; sólo queda de respaldo si el
+// membrete no tiene la fila Obra.
+function obraDelMembrete() {
+  const fila = filasMembrete().find(f => f.etiqueta === 'OBRA');
+  return (fila && fila.valor) || modelo.obra.nombre || '';
+}
+
 // Cierre de hoja: sólo las notas. El documento no lleva lugar, fecha ni
 // espacio de firma — la fecha que corresponde es la del membrete.
 function notasAlPie() {
@@ -354,7 +362,7 @@ function analisisDeLinea(linea, sinCarga) {
     </div>` : '';
 
   const encabezado = `
-    <div class="doc-ap-obra">${escHtml(modelo.obra.nombre || '')} — Análisis de precio</div>
+    <div class="doc-ap-obra">${escHtml(obraDelMembrete())} — Análisis de precio</div>
     <div class="doc-ap-cab">
       <div class="doc-ap-info">
         <div class="doc-ap-titulo"><span class="doc-ap-num">${escHtml(linea.numero)}</span>${escHtml(linea.nombre)}</div>
