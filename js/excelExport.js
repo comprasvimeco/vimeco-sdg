@@ -568,9 +568,10 @@
 
      Los precios de los insumos no se copian: cada fila los busca con VLOOKUP
      en las hojas Materiales y Equipos, y los jornales salen de la hoja Datos.
-     En la fila del código de cada bloque quedan además el total (columna K) y
-     el costo unitario sin K (columna L), que son las dos celdas que CyP lee
-     con INDEX/MATCH — por eso esas dos columnas no se usan para nada más. */
+     CyP lee dos números de cada bloque: el precio unitario, que se repite a
+     la vista arriba a la derecha (INDEX/MATCH por el código, columna C), y
+     el costo unitario sin K, que es directamente la celda del Subtotal
+     (ref.ap.subtotales). Así el bloque no usa columnas fuera de A-I. */
 
   const HOJA_AP = "'A.P'";
   const HOJA_APAUX = "'A.P auxiliares'";
@@ -585,9 +586,6 @@
     ws.getColumn(7).width = 12;
     ws.getColumn(8).width = 18;
     ws.getColumn(9).width = 20;
-    ws.getColumn(10).width = 10;
-    ws.getColumn(11).width = 20;
-    ws.getColumn(12).width = 20;
   }
 
   /* Un bloque de análisis de precio, escrito desde la fila `r`. Devuelve la
@@ -597,8 +595,8 @@
      A.P la descripción y la unidad se traen de CyP con un VLOOKUP contra el
      código, así el libro queda vivo; pero un análisis auxiliar no está en CyP
      —no es parte de la obra— y ese VLOOKUP daría #N/A en cadena, así que van
-     escritas como texto. Por lo mismo tampoco se escriben las dos celdas (K y
-     L) de la fila del código, que son las que CyP lee de vuelta. */
+     escritas como texto. En vez del precio, arriba a la derecha lleva el
+     Subtotal, que es lo que lee otro A.P. que lo use como insumo. */
   function bloqueAP(ws, r, m, ref, linea, literal) {
       const ap = window.analisisDePrecioDe(m, linea.itemKey);
       const filaCodigo = r;
@@ -607,44 +605,47 @@
       negrita(ws, r, 2, 2);
       ws.getCell(r, 3).value = linea.numero;
       ws.getCell(r, 3).font = { bold: true, size: 12, color: { argb: AZUL } };
-      if (!literal) {
-        ws.getCell(r, 10).value = 'Precio unitario';
-        ws.getCell(r, 10).alignment = { horizontal: 'right' };
-        // La columna L, en la misma fila, lleva el costo unitario sin rótulo
-        // visible: no se muestra (no va costo en el A.P que sale de la app),
-        // pero sigue ahí porque CyP la lee con INDEX/MATCH (ver más abajo).
-      }
+      // Arriba a la derecha, dentro del ancho del bloque (columnas H-I). El
+      // número se escribe al final, cuando se conoce la fila del resultado.
+      ws.getCell(r, 8).value = literal ? 'Subtotal' : 'Precio unitario';
+      ws.getCell(r, 8).alignment = { horizontal: 'right' };
+      negrita(ws, r, 8, 9);
       r++;
 
       ws.getCell(r, 2).value = 'Descripción:';
       ws.getCell(r, 3).value = literal
         ? (linea.nombre || '')
         : f(`=VLOOKUP(C${filaCodigo},CyP!$B:$C,2,FALSE)`);
+      // La descripción ocupa C:G combinadas para que no se corte. Excel no
+      // ajusta solo el alto de una celda combinada, así que se estima por el
+      // largo del texto (~90 caracteres por renglón en ese ancho).
+      ws.mergeCells(r, 3, r, 7);
       ws.getCell(r, 3).alignment = { wrapText: true, vertical: 'top' };
-      ws.getCell(r, 10).value = 'Unidad:';
-      ws.getCell(r, 10).alignment = { horizontal: 'right' };
-      ws.getCell(r, 11).value = literal
+      const renglonesDesc = Math.max(1, Math.ceil(String(linea.nombre || '').length / 90));
+      if (renglonesDesc > 1) ws.getRow(r).height = 15 * renglonesDesc;
+      ws.getCell(r, 8).value = 'Unidad:';
+      ws.getCell(r, 8).alignment = { horizontal: 'right', vertical: 'top' };
+      ws.getCell(r, 9).value = literal
         ? (linea.unidad || '')
         : f(`=VLOOKUP(C${filaCodigo},CyP!$B:$D,3,FALSE)`);
-      ws.getCell(r, 11).alignment = { horizontal: 'center' };
+      ws.getCell(r, 9).alignment = { horizontal: 'right', vertical: 'top' };
       r++;
 
       if (!ap) {
         ws.getCell(r, 3).value = 'Este ítem todavía no tiene un análisis de precio cargado.';
         ws.getCell(r, 3).font = { italic: true, color: { argb: GRIS_TEXTO } };
-        if (!literal) {
-          ws.getCell(filaCodigo, 11).value = 0;
-          ws.getCell(filaCodigo, 11).numFmt = FMT_ARS;
-          ws.getCell(filaCodigo, 12).value = 0;
-          ws.getCell(filaCodigo, 12).numFmt = FMT_ARS;
-        }
+        ws.getCell(filaCodigo, 9).value = 0;
+        ws.getCell(filaCodigo, 9).numFmt = FMT_ARS;
+        // Sin análisis el costo también es 0: CyP lee ese mismo 0.
+        if (!literal) ref.ap.subtotales[linea.numero] = filaCodigo;
         return r + 3;
       }
 
       ws.getCell(r, 2).value = 'Rendimiento:';
       const filaRend = r;
       ws.getCell(r, 3).value = ap.rendimiento || 1;
-      ws.getCell(r, 3).numFmt = '#,##0.####';
+      // Entero sin decimales: con '#,##0.####' Excel deja la coma colgando ("1,").
+      ws.getCell(r, 3).numFmt = Number.isInteger(ap.rendimiento || 1) ? '#,##0' : '#,##0.####';
       ws.getCell(r, 4).value = 'uds./jornada';
       ws.getCell(r, 4).font = { size: 9, color: { argb: GRIS_TEXTO } };
       r += 2;
@@ -841,18 +842,19 @@
       ws.getCell(r, 9).numFmt = FMT_ARS;
       negrita(ws, r, 2, 9);
       bordear(ws, r, 2, r, 9, fuerteBorde);
+      if (!literal) ref.ap.subtotales[linea.numero] = filaSub;   // el costo sin K que lee CyP
 
       /* Un análisis auxiliar termina acá: su resultado es un costo, que se
          puede copiar a mano a Carga Fija, o quedar referenciado en vivo desde
          la sección "C — Materiales" de OTRO A.P. (de un ítem del Cómputo o de
          otro auxiliar) que lo use como insumo — ver ref.auxiliares, armado
          antes de escribir esta hoja. Multiplicarlo por el K sería cargarlo dos
-         veces, así que nunca lleva Carga Fija ni Precio Unitario. La celda K
-         de la fila del código, sin rótulo visible (igual que L en la hoja A.P
-         normal), es la que ese otro A.P. lee con INDEX/MATCH. */
+         veces, así que nunca lleva Carga Fija ni Precio Unitario. El Subtotal
+         repetido arriba a la derecha (columna I de la fila del código) es lo
+         que ese otro A.P. lee con INDEX/MATCH. */
       if (literal) {
-        ws.getCell(filaCodigo, 11).value = f(`=I${r}`);
-        ws.getCell(filaCodigo, 11).numFmt = FMT_ARS;
+        ws.getCell(filaCodigo, 9).value = f(`=I${r}`);
+        ws.getCell(filaCodigo, 9).numFmt = FMT_ARS;
         pintar(ws, r, 2, 9, AZUL);
         negrita(ws, r, 2, 9, 'FFFFFFFF');
         return r + 3;
@@ -872,11 +874,9 @@
       pintar(ws, r, 2, 9, AZUL);
       negrita(ws, r, 2, 9, 'FFFFFFFF');
 
-      // Las dos celdas que lee CyP, en la fila del código.
-      ws.getCell(filaCodigo, 11).value = f(`=I${r}`);
-      ws.getCell(filaCodigo, 11).numFmt = FMT_ARS;
-      ws.getCell(filaCodigo, 12).value = f(`=I${filaSub}`);
-      ws.getCell(filaCodigo, 12).numFmt = FMT_ARS;
+      // El precio a la vista, arriba a la derecha: es la celda que lee CyP.
+      ws.getCell(filaCodigo, 9).value = f(`=I${r}`);
+      ws.getCell(filaCodigo, 9).numFmt = FMT_ARS;
       return r + 3;
   }
 
@@ -885,10 +885,14 @@
     columnasAP(ws);
 
     let r = 2;
-    ref.ap = {};
+    ref.ap = { subtotales: {} };
 
     const lineas = m.rubros.flatMap(ru => ru.lineas);
-    lineas.forEach(linea => { r = bloqueAP(ws, r, m, ref, linea, false); });
+    lineas.forEach((linea, i) => {
+      r = bloqueAP(ws, r, m, ref, linea, false);
+      // Una hoja impresa por análisis: salto de página al terminar cada bloque.
+      if (i < lineas.length - 1) ws.getRow(r - 1).addPageBreak();
+    });
 
     if (!lineas.length) ws.getCell(2, 2).value = 'Sin ítems en el Cómputo.';
 
@@ -898,11 +902,15 @@
        resuelven. Se deja un margen de filas por si alguien agrega un bloque. */
     const hasta = Math.max(r + 200, 300);
     ref.ap.rangoCodigos = `${HOJA_AP}!$C$2:$C$${hasta}`;
-    ref.ap.rangoPrecios = `${HOJA_AP}!$K$2:$K$${hasta}`;
-    ref.ap.rangoCostos  = `${HOJA_AP}!$L$2:$L$${hasta}`;
+    ref.ap.rangoPrecios = `${HOJA_AP}!$I$2:$I$${hasta}`;
 
     ws.pageSetup = {
-      paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      paperSize: 9, orientation: 'portrait',
+      // Escala fija y no 'ajustar a 1 página de ancho': con ese modo Excel
+      // ignora los saltos de página manuales, y acá hay uno por análisis.
+      // A-I suman ~160 caracteres de ancho, que entran en un A4 al 65 %.
+      scale: 65,
+      printArea: `A1:I${Math.max(r, 2)}`,
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
     };
   }
@@ -923,10 +931,18 @@
     columnasAP(ws);
 
     let r = 2;
-    m.auxiliares.forEach(aux => { r = bloqueAP(ws, r, m, ref, aux, true); });
+    m.auxiliares.forEach((aux, i) => {
+      r = bloqueAP(ws, r, m, ref, aux, true);
+      if (i < m.auxiliares.length - 1) ws.getRow(r - 1).addPageBreak();
+    });
 
     ws.pageSetup = {
-      paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      paperSize: 9, orientation: 'portrait',
+      // Escala fija y no 'ajustar a 1 página de ancho': con ese modo Excel
+      // ignora los saltos de página manuales, y acá hay uno por análisis.
+      // A-I suman ~160 caracteres de ancho, que entran en un A4 al 65 %.
+      scale: 65,
+      printArea: `A1:I${Math.max(r, 2)}`,
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
     };
   }
@@ -1022,8 +1038,8 @@
         ws.getCell(r, 4).alignment = { horizontal: 'center' };
         ws.getCell(r, 5).value = num(l.cantidad);
         ws.getCell(r, 5).numFmt = FMT_CANT;
-        // Precio y costo unitarios: los busca en la hoja A.P por el código del
-        // ítem, que es único. Tocar un precio de material en la hoja
+        // Precio unitario: lo busca en la hoja A.P por el código del ítem, que
+        // es único; el costo sin K apunta directo al Subtotal de su bloque. Tocar un precio de material en la hoja
         // Materiales se propaga hasta acá sin volver a exportar.
         ws.getCell(r, 6).value = f(`=INDEX(${ref.ap.rangoPrecios},MATCH($B${r},${ref.ap.rangoCodigos},0))`);
         ws.getCell(r, 6).numFmt = FMT_ARS;
@@ -1034,7 +1050,7 @@
         ws.getCell(r, 7).numFmt = FMT_ARS;
         ws.getCell(r, 8).value = f(`=IFERROR(G${r}/$G$${filaTotal},0)`);
         ws.getCell(r, 8).numFmt = FMT_PCT;
-        ws.getCell(r, 9).value = f(`=INDEX(${ref.ap.rangoCostos},MATCH($B${r},${ref.ap.rangoCodigos},0))`);
+        ws.getCell(r, 9).value = (ref.ap.subtotales[l.numero] ? f(`=${HOJA_AP}!I${ref.ap.subtotales[l.numero]}`) : 0);
         ws.getCell(r, 9).numFmt = FMT_ARS;
         ws.getCell(r, 10).value = f(`=+E${r}*I${r}`);
         ws.getCell(r, 10).numFmt = FMT_ARS;
@@ -1931,7 +1947,7 @@
       const hastaAux = Math.max(ctx.modelo.auxiliares.length * 40 + 200, 300);
       ref.auxiliares = {
         rangoCodigos: `${HOJA_APAUX}!$C$2:$C$${hastaAux}`,
-        rangoSubtotales: `${HOJA_APAUX}!$K$2:$K$${hastaAux}`,
+        rangoSubtotales: `${HOJA_APAUX}!$I$2:$I$${hastaAux}`,
       };
     }
     hojaAP(hojas.ap, ctx, ref);
