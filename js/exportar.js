@@ -1638,6 +1638,8 @@ function contextoExcel() {
     notas: config.notas != null ? config.notas : NOTAS_DEFAULT,
     totalEnLetras: importeEnLetras(modelo.total),
     logo: logoActual(),
+    // Las hojas opcionales del Excel siguen a los tildes (ver descargarExcelObra).
+    secciones: seccionesDisponibles().filter(s => incluidas[s.id]).map(s => s.id),
   };
 }
 

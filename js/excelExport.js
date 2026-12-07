@@ -1647,20 +1647,20 @@
     // Las curvas, imagen fija pegada debajo del cronograma (ver la nota en
     // svgComoPng): filas en blanco reservadas a ojo, un renglón de Excel por
     // default mide ~20px.
+    // Sólo las que estén tildadas en Exportar (ver descargarExcelObra).
     if (curvasImgs) {
       const ALTO_FILA_PX = 20;
       r++;
-      r = titulo(ws, r, 2, 8, 'Diagrama de Gantt', 10);
-      ws.addImage(curvasImgs.gantt.id, { tl: { col: 1, row: r - 1 }, ext: curvasImgs.gantt.ext });
-      r += Math.ceil(curvasImgs.gantt.ext.height / ALTO_FILA_PX) + 2;
-
-      r = titulo(ws, r, 2, 8, 'Plan de avance — acumulado y remanente', 10);
-      ws.addImage(curvasImgs.avance.id, { tl: { col: 1, row: r - 1 }, ext: curvasImgs.avance.ext });
-      r += Math.ceil(curvasImgs.avance.ext.height / ALTO_FILA_PX) + 2;
-
-      r = titulo(ws, r, 2, 8, 'Curva de inversión — acumulado y remanente', 10);
-      ws.addImage(curvasImgs.inversion.id, { tl: { col: 1, row: r - 1 }, ext: curvasImgs.inversion.ext });
-      r += Math.ceil(curvasImgs.inversion.ext.height / ALTO_FILA_PX) + 2;
+      [
+        [curvasImgs.gantt, 'Diagrama de Gantt'],
+        [curvasImgs.avance, 'Plan de avance — acumulado y remanente'],
+        [curvasImgs.inversion, 'Curva de inversión — acumulado y remanente'],
+      ].forEach(([img, nombre]) => {
+        if (!img) return;
+        r = titulo(ws, r, 2, 8, nombre, 10);
+        ws.addImage(img.id, { tl: { col: 1, row: r - 1 }, ext: img.ext });
+        r += Math.ceil(img.ext.height / ALTO_FILA_PX) + 2;
+      });
     }
 
     ws.views = [{ state: 'frozen', xSplit: 8, ySplit: filaCab + 1 }];
@@ -1866,8 +1866,19 @@
     // tiene 12 semanas vacías por default, así que "hay plan" es que se haya
     // cargado al menos un punto de avance, no que el objeto exista.
     const hayPlanCargado = ctx.plan && ctx.plan.acumPct.some(v => v > 0);
+
+    // Secciones tildadas en Exportar (ctx.secciones). Las hojas que hacen
+    // falta para calcular el presupuesto (Datos, Materiales, Equipos, A.P,
+    // A.P auxiliares y CyP) salen siempre; las demás sólo si se tildaron.
+    // Sin ctx.secciones sale el libro completo, como antes.
+    const tiene = id => !ctx.secciones || ctx.secciones.includes(id);
+    const conCurvas = { gantt: tiene('gantt'), avance: tiene('avance'), inversion: tiene('curvas') };
+    // Remanentes y las curvas cuelgan de la hoja Plan de trabajos: si se
+    // tilda alguna de ellas, la hoja sale aunque el Plan no esté tildado.
+    const conPlan = ctx.plan && (tiene('plan') || tiene('remanentes') || Object.values(conCurvas).some(Boolean));
+
     let curvasImgs = null;
-    if (hayPlanCargado) {
+    if (hayPlanCargado && conPlan && Object.values(conCurvas).some(Boolean)) {
       const unidad = window.nombreUnidadPlan(ctx.planConfig);
       const ANCHO_CURVA_PX = 680;
       const [avance, inversion, gantt] = await Promise.all([
@@ -1877,10 +1888,11 @@
           unidad, sinRubros: ctx.modelo.numeracion.sinRubros, soloRubros: ctx.planConfig.modo === 'rubros',
         }), ANCHO_CURVA_PX),
       ]);
+      const img = (png, va) => (va ? { id: wb.addImage({ base64: png.base64, extension: 'png' }), ext: { width: png.width, height: png.height } } : null);
       curvasImgs = {
-        gantt: { id: wb.addImage({ base64: gantt.base64, extension: 'png' }), ext: { width: gantt.width, height: gantt.height } },
-        avance: { id: wb.addImage({ base64: avance.base64, extension: 'png' }), ext: { width: avance.width, height: avance.height } },
-        inversion: { id: wb.addImage({ base64: inversion.base64, extension: 'png' }), ext: { width: inversion.width, height: inversion.height } },
+        gantt: img(gantt, conCurvas.gantt),
+        avance: img(avance, conCurvas.avance),
+        inversion: img(inversion, conCurvas.inversion),
       };
     }
 
@@ -1889,13 +1901,15 @@
     // Una obra sin rubros no tiene Resumen por rubro que mostrar (igual que en
     // el papel, ver seccionesDisponibles() en js/exportar.js).
     const hojas = {
-      resumen: ctx.modelo.numeracion.sinRubros ? null : wb.addWorksheet('Resumen'),
+      resumen: ctx.modelo.numeracion.sinRubros || !tiene('resumen') ? null : wb.addWorksheet('Resumen'),
       cyp: wb.addWorksheet('CyP'),
       ap: wb.addWorksheet('A.P'),
       apAux: ctx.modelo.auxiliares.length ? wb.addWorksheet('A.P auxiliares') : null,
-      plan: ctx.plan ? wb.addWorksheet('Plan de trabajos') : null,
-      remanentes: ctx.plan ? wb.addWorksheet('Remanentes') : null,
-      cargafija: wb.addWorksheet('Carga fija'),
+      plan: conPlan ? wb.addWorksheet('Plan de trabajos') : null,
+      remanentes: conPlan && tiene('remanentes') ? wb.addWorksheet('Remanentes') : null,
+      // Sin "Gastos fijos de la obra" tildado no sale la hoja, y el % de
+      // Gastos Generales del K queda como número (el que escribe hojaDatos).
+      cargafija: tiene('gastosfijos') ? wb.addWorksheet('Carga fija') : null,
       materiales: wb.addWorksheet('Materiales'),
       equipos: wb.addWorksheet('Equipos'),
       datos: wb.addWorksheet('Datos'),
@@ -1923,7 +1937,7 @@
     hojaAP(hojas.ap, ctx, ref);
     if (hojas.apAux) hojaAPAuxiliares(hojas.apAux, ctx, ref);
     hojaCyP(hojas.cyp, ctx, ref, logoId);
-    hojaCargaFija(hojas.cargafija, ctx, ref);
+    if (hojas.cargafija) hojaCargaFija(hojas.cargafija, ctx, ref);
     if (hojas.plan) hojaPlanTrabajos(hojas.plan, ctx, ref, logoId, curvasImgs);
     if (hojas.remanentes) hojaRemanentes(hojas.remanentes, ctx, ref, logoId);
     if (hojas.resumen) hojaResumen(hojas.resumen, ctx, ref, logoId);
@@ -1946,7 +1960,7 @@
     //
     // Ninguna celda de esa fórmula depende del K, así que la cadena queda
     // abierta: %GG → K → precios → los conceptos sobre el presupuesto.
-    if (!ref.ggEsManual) {
+    if (hojas.cargafija && !ref.ggEsManual) {
       const celda = hojas.datos.getCell(ref.filaGG, 3);
       if (ref.cargaFija.hayCeldasSobrePrecio) {
         const c = ref.coef;
