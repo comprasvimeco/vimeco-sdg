@@ -908,8 +908,9 @@
       paperSize: 9, orientation: 'portrait',
       // Escala fija y no 'ajustar a 1 página de ancho': con ese modo Excel
       // ignora los saltos de página manuales, y acá hay uno por análisis.
-      // A-I suman ~160 caracteres de ancho, que entran en un A4 al 65 %.
-      scale: 65,
+      // A-I suman ~160 caracteres de ancho: al 65 % la I quedaba afuera del
+      // A4 (se probó en Excel), entran recién por debajo del 57 %.
+      scale: 55,
       printArea: `A1:I${Math.max(r, 2)}`,
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
     };
@@ -940,8 +941,9 @@
       paperSize: 9, orientation: 'portrait',
       // Escala fija y no 'ajustar a 1 página de ancho': con ese modo Excel
       // ignora los saltos de página manuales, y acá hay uno por análisis.
-      // A-I suman ~160 caracteres de ancho, que entran en un A4 al 65 %.
-      scale: 65,
+      // A-I suman ~160 caracteres de ancho: al 65 % la I quedaba afuera del
+      // A4 (se probó en Excel), entran recién por debajo del 57 %.
+      scale: 55,
       printArea: `A1:I${Math.max(r, 2)}`,
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
     };
