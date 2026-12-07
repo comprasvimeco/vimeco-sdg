@@ -1650,6 +1650,20 @@ async function descargarExcel() {
   }
 }
 
+// Chrome usa el <title> como nombre del PDF y como título del documento:
+// mientras dura la impresión se cambia por lo que se está sacando. Una sola
+// sección → "Análisis de precios - Obra"; varias → el nombre de la obra.
+// Con beforeprint/afterprint anda igual desde el botón que con Ctrl+P.
+const TITULO_PAGINA = document.title;
+function tituloImpresion() {
+  const limpiar = t => String(t || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+  const obra = limpiar(modelo && modelo.obra.nombre) || 'Obra';
+  const tildadas = seccionesOrdenadas().filter(s => incluidas[s.id]);
+  return tildadas.length === 1 ? `${tildadas[0].label} - ${obra}` : obra;
+}
+window.addEventListener('beforeprint', () => { document.title = tituloImpresion(); });
+window.addEventListener('afterprint', () => { document.title = TITULO_PAGINA; });
+
 document.addEventListener('DOMContentLoaded', async () => {
   $('btn-imprimir').addEventListener('click', () => window.print());
   $('btn-excel').addEventListener('click', descargarExcel);
