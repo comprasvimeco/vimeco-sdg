@@ -1,5 +1,5 @@
 // Versión reemplazada automáticamente por build.js en cada push (GitHub Actions)
-const CACHE_NAME = 'vimeco-sdg-v1796665474458';
+const CACHE_NAME = 'vimeco-sdg-v1796665841296';
 
 const BASE = '/vimeco-sdg';
 
