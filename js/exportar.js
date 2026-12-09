@@ -1671,20 +1671,28 @@ function tituloImpresion() {
   const tildadas = seccionesOrdenadas().filter(s => incluidas[s.id]);
   return tildadas.length === 1 ? `${tildadas[0].label} - ${obra}` : obra;
 }
-// En iPad/iPhone, la app instalada en la pantalla de inicio (standalone) no
-// abre el diálogo de impresión: window.print() no hace nada, es un límite de
-// iOS. Ahí se ofrece abrir esta misma pantalla en el navegador, donde sí se
-// imprime (Compartir → Imprimir). Las secciones tildadas viven en la obra,
-// así que la otra ventana sale igual. maxTouchPoints deja afuera a las web
-// apps del Dock de Mac, que también tienen navigator.standalone e imprimen bien.
-async function imprimir() {
+// En el iPad con la app instalada (ícono de inicio) se reportó que el botón
+// no hacía nada, mientras que en el iPhone instalado imprime bien: la causa
+// no está confirmada. Por eso se imprime siempre, y sólo si en la app
+// instalada de iOS el diálogo no llegó a abrirse (no hubo beforeprint) se
+// ofrece abrir esta pantalla en Safari (Compartir → Imprimir). Las secciones
+// tildadas viven en la obra, así que la otra ventana sale igual.
+// maxTouchPoints deja afuera a las web apps del Dock de Mac.
+let huboImpresion = false;
+function imprimir() {
+  huboImpresion = false;
+  window.print();
   const iosInstalada = navigator.standalone === true && navigator.maxTouchPoints > 1;
-  if (!iosInstalada) { window.print(); return; }
-  const ok = await showConfirm('Imprimir desde Safari',
-    'La app instalada en el iPad no puede abrir el diálogo de impresión (es un límite de iOS). ' +
-    '¿Abrir esta pantalla en Safari? Ahí se guarda el PDF con Compartir → Imprimir.');
-  if (ok) window.open(location.href, '_blank');
+  if (!iosInstalada) return;
+  setTimeout(async () => {
+    if (huboImpresion) return;
+    const ok = await showConfirm('No se abrió la impresión',
+      'En este dispositivo la app instalada no abrió el diálogo de impresión. ' +
+      '¿Abrir esta pantalla en Safari? Ahí se guarda el PDF con Compartir → Imprimir.');
+    if (ok) window.open(location.href, '_blank');
+  }, 2000);
 }
+window.addEventListener('beforeprint', () => { huboImpresion = true; });
 window.addEventListener('beforeprint', () => { document.title = tituloImpresion(); });
 window.addEventListener('afterprint', () => { document.title = TITULO_PAGINA; });
 
