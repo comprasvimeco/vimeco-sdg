@@ -1671,11 +1671,25 @@ function tituloImpresion() {
   const tildadas = seccionesOrdenadas().filter(s => incluidas[s.id]);
   return tildadas.length === 1 ? `${tildadas[0].label} - ${obra}` : obra;
 }
+// En iPad/iPhone, la app instalada en la pantalla de inicio (standalone) no
+// abre el diálogo de impresión: window.print() no hace nada, es un límite de
+// iOS. Ahí se ofrece abrir esta misma pantalla en el navegador, donde sí se
+// imprime (Compartir → Imprimir). Las secciones tildadas viven en la obra,
+// así que la otra ventana sale igual. maxTouchPoints deja afuera a las web
+// apps del Dock de Mac, que también tienen navigator.standalone e imprimen bien.
+async function imprimir() {
+  const iosInstalada = navigator.standalone === true && navigator.maxTouchPoints > 1;
+  if (!iosInstalada) { window.print(); return; }
+  const ok = await showConfirm('Imprimir desde Safari',
+    'La app instalada en el iPad no puede abrir el diálogo de impresión (es un límite de iOS). ' +
+    '¿Abrir esta pantalla en Safari? Ahí se guarda el PDF con Compartir → Imprimir.');
+  if (ok) window.open(location.href, '_blank');
+}
 window.addEventListener('beforeprint', () => { document.title = tituloImpresion(); });
 window.addEventListener('afterprint', () => { document.title = TITULO_PAGINA; });
 
 document.addEventListener('DOMContentLoaded', async () => {
-  $('btn-imprimir').addEventListener('click', () => window.print());
+  $('btn-imprimir').addEventListener('click', imprimir);
   $('btn-excel').addEventListener('click', descargarExcel);
   await loadAll();
   await getDolarSnapshot().catch(() => {});
